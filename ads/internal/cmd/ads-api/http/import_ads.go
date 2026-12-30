@@ -17,7 +17,7 @@ type importAdsResponse struct {
 	IDs []int64 `json:"ids"`
 }
 
-func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
+func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		var body importAdsBody
 		if err := decodeBody(r, &body); err != nil {
@@ -44,15 +44,14 @@ func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			})
 		}
 
-		ids := make([]int64, 0, len(requests))
+		adIDs, err := importAds(r.Context(), requests)
+		if err != nil {
+			rw.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 
-		for _, req := range requests {
-			adID, err := createAd(r.Context(), req)
-			if err != nil {
-				rw.WriteHeader(http.StatusInternalServerError)
-				return
-			}
-
+		ids := make([]int64, 0, len(adIDs))
+		for _, adID := range adIDs {
 			ids = append(ids, int64(adID))
 		}
 

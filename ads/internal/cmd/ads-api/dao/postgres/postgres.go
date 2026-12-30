@@ -190,3 +190,24 @@ func scanAd(row *sql.Row) (domain.Ad, error) {
 
 	return ad, nil
 }
+
+// DeleteAd permanently removes an ad, or returns dao.ErrNotFound.
+func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID) error {
+	const query = `DELETE FROM ads WHERE id = $1`
+
+	result, err := d.runner().ExecContext(ctx, query, int64(id))
+	if err != nil {
+		return fmt.Errorf("unable to delete ad: %w", err)
+	}
+
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("unable to count deleted ads: %w", err)
+	}
+
+	if deleted == 0 {
+		return fmt.Errorf("unable to delete ad: %w", adsdao.ErrNotFound)
+	}
+
+	return nil
+}

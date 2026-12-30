@@ -7,7 +7,6 @@ import (
 	"time"
 
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
-	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 )
 
@@ -17,16 +16,20 @@ type getAdResponse struct {
 	PriceCents int64     `json:"price_cents"`
 	PhotoURL   string    `json:"photo_url"`
 	UserID     string    `json:"user_id"`
+	Username   string    `json:"username,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
-func adToGetAdResponse(a domain.Ad) getAdResponse {
+func toGetAdResponse(result usecase.GetAdByIDResult) getAdResponse {
+	a := result.Ad
+
 	return getAdResponse{
 		ID:         int64(a.ID),
 		Title:      a.Title,
 		PriceCents: a.Price,
 		PhotoURL:   a.PhotoURL,
 		UserID:     a.UserID.String(),
+		Username:   result.Username,
 		CreatedAt:  a.CreatedAt.UTC(),
 	}
 }
@@ -40,7 +43,7 @@ func handlerGetAd(getAd usecase.GetAdByIDFunc) http.HandlerFunc {
 			return
 		}
 
-		ad, err := getAd(r.Context(), adID)
+		result, err := getAd(r.Context(), adID)
 		if err != nil {
 			if errors.Is(err, adsdao.ErrNotFound) {
 				rw.WriteHeader(http.StatusNotFound)
@@ -52,6 +55,6 @@ func handlerGetAd(getAd usecase.GetAdByIDFunc) http.HandlerFunc {
 		}
 
 		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(adToGetAdResponse(ad))
+		_ = json.NewEncoder(rw).Encode(toGetAdResponse(result))
 	}
 }

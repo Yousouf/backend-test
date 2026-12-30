@@ -26,15 +26,28 @@ func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
 		}
 
 		ownerID := domain.UserID(middleware.UserIDFromRequest(r))
-		ids := make([]int64, 0, len(body.Ads))
+		requests := make([]usecase.CreateAdRequest, 0, len(body.Ads))
 
+		// Every price is checked before the first ad is created.
 		for _, item := range body.Ads {
-			adID, err := createAd(r.Context(), usecase.CreateAdRequest{
+			priceCents, err := item.cents()
+			if err != nil {
+				rw.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
+			requests = append(requests, usecase.CreateAdRequest{
 				Title:      item.Title,
-				PriceCents: item.PriceCents,
+				PriceCents: priceCents,
 				PhotoURL:   item.PhotoURL,
 				OwnerID:    ownerID,
 			})
+		}
+
+		ids := make([]int64, 0, len(requests))
+
+		for _, req := range requests {
+			adID, err := createAd(r.Context(), req)
 			if err != nil {
 				rw.WriteHeader(http.StatusInternalServerError)
 				return

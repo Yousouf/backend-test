@@ -13,6 +13,7 @@ import (
 type listAdsItem struct {
 	ID         int64     `json:"id"`
 	Title      string    `json:"title"`
+	Price      float64   `json:"price"`
 	PriceCents int64     `json:"price_cents"`
 	PhotoURL   string    `json:"photo_url"`
 	UserID     string    `json:"user_id"`
@@ -27,6 +28,7 @@ func adToListAdsItem(a domain.Ad) listAdsItem {
 	return listAdsItem{
 		ID:         int64(a.ID),
 		Title:      a.Title,
+		Price:      centsToPrice(a.Price),
 		PriceCents: a.Price,
 		PhotoURL:   a.PhotoURL,
 		UserID:     a.UserID.String(),

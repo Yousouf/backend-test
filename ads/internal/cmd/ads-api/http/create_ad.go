@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
@@ -57,10 +58,15 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			Title:      body.Title,
 			PriceCents: priceCents,
 			PhotoURL:   body.PhotoURL,
-			OwnerID:    middleware.UserIDFromHeader(r),
+			OwnerID:    middleware.UserIDFromRequest(r),
 		})
 		if err != nil {
-			rw.WriteHeader(http.StatusInternalServerError)
+			if errors.Is(err, usecase.ErrQuotaExceeded) {
+				rw.WriteHeader(http.StatusTooManyRequests)
+			} else {
+				rw.WriteHeader(http.StatusInternalServerError)
+			}
+
 			return
 		}
 

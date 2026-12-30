@@ -3,6 +3,7 @@ package mock
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
@@ -76,4 +77,16 @@ func (m *Mock) Commit() error {
 // Rollback returns the error set on the mock.
 func (m *Mock) Rollback() error {
 	return m.Called().Error(0)
+}
+
+// CountRecentPublications returns the count and the error set on the mock.
+func (m *Mock) CountRecentPublications(ctx context.Context, userID domain.UserID, window time.Duration) (int, error) {
+	args := m.Called(ctx, userID, window)
+
+	return args.Int(0), args.Error(1)
+}
+
+// RecordPublication returns the error set on the mock.
+func (m *Mock) RecordPublication(ctx context.Context, userID domain.UserID) error {
+	return m.Called(ctx, userID).Error(0)
 }

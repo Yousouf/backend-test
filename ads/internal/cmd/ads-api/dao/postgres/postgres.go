@@ -211,3 +211,37 @@ func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID) error {
 
 	return nil
 }
+
+// CountRecentPublications returns how many ads the user published manually during the given window. It blocks other calls for the same user until the transaction ends, so the count stays true until then.
+func (d *DAO) CountRecentPublications(ctx context.Context, userID domain.UserID, window time.Duration) (int, error) {
+	// The lock must be its own statement: a query only sees what was committed before it started, not before it got the lock.
+	const lockQuery = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
+
+	if _, err := d.runner().ExecContext(ctx, lockQuery, string(userID)); err != nil {
+		return 0, fmt.Errorf("unable to lock publications: %w", err)
+	}
+
+	const countQuery = `
+		SELECT count(*)
+		FROM ad_publications
+		WHERE user_id = $1::uuid
+		  AND created_at > now() - $2 * interval '1 second'`
+
+	var count int
+	if err := d.runner().QueryRowContext(ctx, countQuery, string(userID), window.Seconds()).Scan(&count); err != nil {
+		return 0, fmt.Errorf("unable to count publications: %w", err)
+	}
+
+	return count, nil
+}
+
+// RecordPublication remembers that the user has just published an ad manually.
+func (d *DAO) RecordPublication(ctx context.Context, userID domain.UserID) error {
+	const query = `INSERT INTO ad_publications (user_id) VALUES ($1::uuid)`
+
+	if _, err := d.runner().ExecContext(ctx, query, string(userID)); err != nil {
+		return fmt.Errorf("unable to record publication: %w", err)
+	}
+
+	return nil
+}

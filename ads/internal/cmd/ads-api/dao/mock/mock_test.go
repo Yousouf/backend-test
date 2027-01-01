@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +25,7 @@ func TestMock_SearchAds(t *testing.T) {
 
 		got, err := m.SearchAds(ctx, req)
 
-		require.Error(t, err)
+		require.NoError(t, err)
 		assert.Equal(t, want, got)
 	})
 
@@ -99,6 +100,57 @@ func TestMock_CreateAd(t *testing.T) {
 
 		assert.ErrorIs(t, err, adsdao.ErrUnknownOwner)
 	})
+}
+
+func TestMock_DeleteAd(t *testing.T) {
+	t.Run("returns nil on success", func(t *testing.T) {
+		m := mock.New(t)
+
+		m.On("DeleteAd", ctx, domain.AdID(7)).Return(nil)
+
+		require.NoError(t, m.DeleteAd(ctx, 7))
+	})
+
+	t.Run("returns configured error", func(t *testing.T) {
+		m := mock.New(t)
+
+		m.On("DeleteAd", ctx, domain.AdID(99)).Return(adsdao.ErrNotFound)
+
+		assert.ErrorIs(t, m.DeleteAd(ctx, 99), adsdao.ErrNotFound)
+	})
+}
+
+func TestMock_CountRecentPublications(t *testing.T) {
+	t.Run("returns configured count", func(t *testing.T) {
+		m := mock.New(t)
+
+		m.On("CountRecentPublications", ctx, domain.UserID("user-1"), 24*time.Hour).Return(3, nil)
+
+		got, err := m.CountRecentPublications(ctx, "user-1", 24*time.Hour)
+
+		require.NoError(t, err)
+		assert.Equal(t, 3, got)
+	})
+
+	t.Run("returns configured error", func(t *testing.T) {
+		m := mock.New(t)
+		boom := errors.New("db down")
+
+		m.On("CountRecentPublications", ctx, domain.UserID("user-1"), 24*time.Hour).Return(0, boom)
+
+		_, err := m.CountRecentPublications(ctx, "user-1", 24*time.Hour)
+
+		assert.ErrorIs(t, err, boom)
+	})
+}
+
+func TestMock_RecordPublication(t *testing.T) {
+	m := mock.New(t)
+	boom := errors.New("db down")
+
+	m.On("RecordPublication", ctx, domain.UserID("user-1")).Return(boom)
+
+	assert.ErrorIs(t, m.RecordPublication(ctx, "user-1"), boom)
 }
 
 func TestMock_Begin(t *testing.T) {

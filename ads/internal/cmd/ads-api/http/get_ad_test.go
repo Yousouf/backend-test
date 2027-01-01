@@ -35,8 +35,8 @@ func TestHandlerGetAd(t *testing.T) {
 			UserID:    "user-1",
 			CreatedAt: createdAt,
 		}
-		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (domain.Ad, error) {
-			return ad, nil
+		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (usecase.GetAdByIDResult, error) {
+			return usecase.GetAdByIDResult{Ad: ad, Username: "alice"}, nil
 		})
 		defer srv.Close()
 
@@ -51,16 +51,34 @@ func TestHandlerGetAd(t *testing.T) {
 		require.NoError(t, json.NewDecoder(resp.Body).Decode(&got))
 		assert.Equal(t, int64(42), got.ID)
 		assert.Equal(t, "mountain bike", got.Title)
+		assert.Equal(t, 150.0, got.Price)
 		assert.Equal(t, int64(15000), got.PriceCents)
 		assert.Equal(t, "https://example.com/bike.jpg", got.PhotoURL)
 		assert.Equal(t, "user-1", got.UserID)
+		assert.Equal(t, "alice", got.Username)
 		assert.Equal(t, createdAt, got.CreatedAt)
 	})
 
+	t.Run("omits username when it is unknown", func(t *testing.T) {
+		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (usecase.GetAdByIDResult, error) {
+			return usecase.GetAdByIDResult{Ad: domain.Ad{ID: id}}, nil
+		})
+		defer srv.Close()
+
+		resp, err := http.Get(srv.URL + "/ads/42")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+
+		var got map[string]any
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&got))
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+		assert.NotContains(t, got, "username")
+	})
+
 	t.Run("returns 400 when adID is not a number", func(t *testing.T) {
-		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (domain.Ad, error) {
+		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (usecase.GetAdByIDResult, error) {
 			t.Fatal("usecase should not be called")
-			return domain.Ad{}, nil
+			return usecase.GetAdByIDResult{}, nil
 		})
 		defer srv.Close()
 
@@ -72,8 +90,8 @@ func TestHandlerGetAd(t *testing.T) {
 	})
 
 	t.Run("returns 404 when ad does not exist", func(t *testing.T) {
-		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (domain.Ad, error) {
-			return domain.Ad{}, adsdao.ErrNotFound
+		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (usecase.GetAdByIDResult, error) {
+			return usecase.GetAdByIDResult{}, adsdao.ErrNotFound
 		})
 		defer srv.Close()
 
@@ -85,8 +103,8 @@ func TestHandlerGetAd(t *testing.T) {
 	})
 
 	t.Run("returns 500 on unexpected usecase error", func(t *testing.T) {
-		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (domain.Ad, error) {
-			return domain.Ad{}, errors.New("db down")
+		srv := newGetAdServer(func(_ context.Context, _ domain.AdID) (usecase.GetAdByIDResult, error) {
+			return usecase.GetAdByIDResult{}, errors.New("db down")
 		})
 		defer srv.Close()
 
@@ -99,9 +117,9 @@ func TestHandlerGetAd(t *testing.T) {
 
 	t.Run("passes the correct ad ID to the usecase", func(t *testing.T) {
 		var receivedID domain.AdID
-		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (domain.Ad, error) {
+		srv := newGetAdServer(func(_ context.Context, id domain.AdID) (usecase.GetAdByIDResult, error) {
 			receivedID = id
-			return domain.Ad{ID: id}, nil
+			return usecase.GetAdByIDResult{Ad: domain.Ad{ID: id}}, nil
 		})
 		defer srv.Close()
 

@@ -124,4 +124,47 @@ func TestHandlerCreateAd(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	})
+
+	t.Run("converts price to cents", func(t *testing.T) {
+		var received usecase.CreateAdRequest
+		srv := newCreateAdServer(func(_ context.Context, req usecase.CreateAdRequest) (domain.AdID, error) {
+			received = req
+			return domain.AdID(1), nil
+		})
+		defer srv.Close()
+
+		resp := postJSON(t, srv.URL+"/ads", createAdBody{Title: "bike", Price: 19.99}, "user-1")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusCreated, resp.StatusCode)
+		assert.Equal(t, int64(1999), received.PriceCents)
+	})
+
+	t.Run("returns 400 when price and price_cents do not match", func(t *testing.T) {
+		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
+			t.Error("usecase should not be called")
+			return 0, nil
+		})
+		defer srv.Close()
+
+		resp := postJSON(t, srv.URL+"/ads", createAdBody{Title: "bike", Price: 19.99, PriceCents: 500}, "user-1")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
+	t.Run("returns 429 when the quota is exceeded", func(t *testing.T) {
+		router := NewRouter(Usecases{
+			CreateAd: func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
+				return 0, usecase.ErrQuotaExceeded
+			},
+		})
+		srv := httptest.NewServer(router)
+		defer srv.Close()
+
+		resp := postJSON(t, srv.URL+"/ads", validBody, "user-1")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
+	})
 }

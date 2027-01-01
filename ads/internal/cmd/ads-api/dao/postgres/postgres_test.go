@@ -179,6 +179,107 @@ func TestCreateAd(t *testing.T) {
 	})
 }
 
+func TestDeleteAd(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("deletes the ad", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("DELETE FROM ads WHERE id").
+			WithArgs(int64(42)).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+
+		require.NoError(t, dao.DeleteAd(ctx, 42))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns ErrNotFound when no row is deleted", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("DELETE FROM ads WHERE id").
+			WithArgs(int64(99)).
+			WillReturnResult(sqlmock.NewResult(0, 0))
+
+		assert.ErrorIs(t, dao.DeleteAd(ctx, 99), adsdao.ErrNotFound)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error on query failure", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("db down")
+		mock.ExpectExec("DELETE FROM ads WHERE id").
+			WithArgs(int64(1)).
+			WillReturnError(boom)
+
+		assert.ErrorIs(t, dao.DeleteAd(ctx, 1), boom)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestCountRecentPublications(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("locks the user then counts", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("pg_advisory_xact_lock").
+			WithArgs("user-1").
+			WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectQuery("FROM ad_publications").
+			WithArgs("user-1", float64(86400)).
+			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+
+		got, err := dao.CountRecentPublications(ctx, "user-1", 24*time.Hour)
+
+		require.NoError(t, err)
+		assert.Equal(t, 3, got)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error when the lock fails", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("db down")
+		mock.ExpectExec("pg_advisory_xact_lock").WillReturnError(boom)
+
+		_, err := dao.CountRecentPublications(ctx, "user-1", 24*time.Hour)
+
+		assert.ErrorIs(t, err, boom)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestCountRecentPublications_CountFailure(t *testing.T) {
+	dao, mock := newMockDAO(t)
+	boom := errors.New("db down")
+	mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectQuery("FROM ad_publications").WillReturnError(boom)
+
+	_, err := dao.CountRecentPublications(context.Background(), "user-1", 24*time.Hour)
+
+	assert.ErrorIs(t, err, boom)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestRecordPublication(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("inserts a publication", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("INSERT INTO ad_publications").
+			WithArgs("user-1").
+			WillReturnResult(sqlmock.NewResult(0, 1))
+
+		require.NoError(t, dao.RecordPublication(ctx, "user-1"))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns error on query failure", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("db down")
+		mock.ExpectExec("INSERT INTO ad_publications").WillReturnError(boom)
+
+		assert.ErrorIs(t, dao.RecordPublication(ctx, "user-1"), boom)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
 func TestTransaction(t *testing.T) {
 	ctx := context.Background()
 	req := adsdao.CreateAdRequest{

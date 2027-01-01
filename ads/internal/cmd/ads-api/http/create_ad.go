@@ -10,8 +10,8 @@ import (
 )
 
 type createAdBody struct {
-	Title string   `json:"title"`
-	Price *float64 `json:"price,omitempty"`
+	Title string  `json:"title"`
+	Price float64 `json:"price,omitempty"`
 	// PriceCents is deprecated: clients should send Price.
 	PriceCents int64  `json:"price_cents,omitempty"`
 	PhotoURL   string `json:"photo_url"`
@@ -23,11 +23,11 @@ type createAdResponse struct {
 
 // cents returns the price of the ad in cents, whichever field the client sent.
 func (b createAdBody) cents() (int64, error) {
-	if b.Price == nil {
+	if b.Price == 0 {
 		return b.PriceCents, nil
 	}
 
-	cents, err := priceToCents(*b.Price)
+	cents, err := priceToCents(b.Price)
 	if err != nil {
 		return 0, err
 	}
